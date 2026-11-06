@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Interactive Live HTML Inspector & Editor</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- CodeMirror CSS & JS Libraries -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/neo.min.css">
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/xml/xml.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/javascript/javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/css/css.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/htmlmixed/htmlmixed.min.js"></script>
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <style>
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.1);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.5);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(107, 114, 128, 0.8);
+    }
+
+    /* CodeMirror Custom Styling to Fill Parent */
+    .CodeMirror {
+      height: 100% !important;
+      font-family: 'Fira Code', 'Courier New', Courier, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Style for line numbers gutter hover */
+    .CodeMirror-gutter-wrapper {
+      cursor: pointer;
+    }
+    .CodeMirror-linenumber:hover {
+      color: #3b82f6 !important;
+      font-weight: bold;
+    }
+
+    /* Code highlight animation target */
+    .cm-highlight-line {
+      background-color: rgba(59, 130, 246, 0.3) !important;
+      transition: background-color 0.3s ease;
+    }
+
+    /* Active line marked via gutter click */
+    .cm-active-gutter-line {
+      background-color: rgba(16, 185, 129, 0.25) !important;
+      border-left: 3px solid #10b981 !important;
+    }
+
+    /* Splitter styling */
+    #gutter {
+      cursor: col-resize;
+      user-select: none;
+    }
+  </style>
+</head>
+<body class="h-full bg-slate-900 text-slate-100 flex flex-col font-sans overflow-hidden transition-colors duration-200">
+
+  <!-- Header / Navigation Toolbar -->
+  <header class="bg-slate-800 border-b border-slate-700 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-md">
+    <div class="flex items-center space-x-3">
+      <div class="bg-blue-600 text-white p-2 rounded-lg shadow-inner">
+        <i class="fa-solid fa-code text-lg"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-base md:text-lg tracking-wide leading-tight text-white">Live Inspector & Preview</h1>
+        <p class="text-xs text-slate-400">Click elements in preview to auto-highlight code line</p>
+      </div>
+    </div>
+
+    <!-- Quick Action Controls -->
+    <div class="flex items-center flex-wrap gap-2">
+      <!-- Inspect Toggle Mode -->
+      <button id="inspectToggleBtn" title="Toggle Click-to-Inspect Mode" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white transition shadow">
+        <i class="fa-solid fa-crosshairs"></i>
+        <span>Inspect Mode: ON</span>
+      </button>
+
+      <div class="h-4 w-px bg-slate-700 mx-1"></div>
+
+      <!-- Open in New Tab Button -->
+      <button id="openNewTabBtn" title="Abrir em Nova Aba" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-arrow-up-right-from-square text-cyan-400"></i>
+        <span>Preview em Nova Aba</span>
+      </button>
+
+      <!-- Import Button & Hidden File Input -->
+      <input type="file" id="fileInput" accept=".html,.htm,.txt" class="hidden">
+      <button id="importBtn" title="Import HTML File" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-file-import text-blue-400"></i>
+        <span>Import</span>
+      </button>
+
+      <!-- Export Button -->
+      <button id="exportBtn" title="Export HTML File" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-file-export text-emerald-400"></i>
+        <span>Export</span>
+      </button>
+
+      <div class="h-4 w-px bg-slate-700 mx-1"></div>
+
+      <!-- Sample Templates Dropdown -->
+      <button id="loadSampleBtn" title="Load Sample Code" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-wand-magic-sparkles text-amber-400"></i>
+        <span>Sample Code</span>
+      </button>
+
+      <!-- Clear Editor Button -->
+      <button id="clearBtn" title="Clear Code Editor" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-trash-can text-rose-400"></i>
+        <span>Clear</span>
+      </button>
+
+      <!-- Copy Code Button -->
+      <button id="copyBtn" title="Copy Code to Clipboard" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-700 hover:bg-slate-600 text-slate-200 transition flex items-center gap-1.5">
+        <i class="fa-solid fa-copy text-indigo-400"></i>
+        <span>Copy</span>
+      </button>
+
+      <div class="h-4 w-px bg-slate-700 mx-1"></div>
+
+      <!-- Theme Switcher -->
+      <button id="themeToggleBtn" title="Toggle Theme Light/Dark" class="p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 transition">
+        <i class="fa-solid fa-sun text-sm"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Work Area Splitter Container -->
+  <main id="mainContainer" class="flex-1 flex flex-col md:flex-row relative overflow-hidden bg-slate-900">
+    
+    <!-- Left Panel: Code Editor -->
+    <section id="editorPanel" class="w-full md:w-1/2 h-1/2 md:h-full flex flex-col border-b md:border-b-0 md:border-r border-slate-700 relative">
+      <div class="bg-slate-800/80 px-4 py-1.5 border-b border-slate-700 flex justify-between items-center text-xs font-medium text-slate-400">
+        <span class="flex items-center gap-2"><i class="fa-solid fa-code text-blue-400"></i> HTML / CSS / JS Editor <span class="text-[10px] text-slate-500">(Click a line to highlight element)</span></span>
+        <span id="lineCount" class="text-slate-500">0 lines</span>
+      </div>
+      
+      <!-- Code Editor Window -->
+      <div id="dropZone" class="flex-1 relative overflow-hidden">
+        <textarea id="codeEditor"></textarea>
+      </div>
+    </section>
+
+    <!-- Resizable Splitter Bar -->
+    <div id="gutter" class="hidden md:flex w-2 bg-slate-800 hover:bg-blue-500 transition-colors cursor-col-resize items-center justify-center border-x border-slate-700 z-10">
+      <div class="w-0.5 h-8 bg-slate-500 rounded-full"></div>
+    </div>
+
+    <!-- Right Panel: Live Rendering Preview -->
+    <section id="previewPanel" class="w-full md:w-1/2 h-1/2 md:h-full flex flex-col bg-slate-950 relative">
+      <!-- Overlay to prevent iframe mouse event capture during splitter resize -->
+      <div id="iframeResizeOverlay" class="absolute inset-0 bg-transparent hidden z-20"></div>
+      
+      <div class="bg-slate-800/80 px-4 py-1.5 border-b border-slate-700 flex justify-between items-center text-xs font-medium text-slate-400">
+        <span class="flex items-center gap-2"><i class="fa-solid fa-desktop text-emerald-400"></i> Interactive Canvas Preview</span>
+        <div class="flex items-center gap-3">
+          <span id="selectedTagInfo" class="hidden text-xs bg-blue-900/60 text-blue-300 px-2 py-0.5 rounded font-mono border border-blue-700/50"></span>
+          <button id="refreshPreviewBtn" title="Force Refresh Preview" class="hover:text-slate-200 transition">
+            <i class="fa-solid fa-rotate-right"></i>
+          </button>
+        </div>
+      </div>
+      
+      <!-- Dynamic Iframe Canvas -->
+      <div class="flex-1 relative bg-white">
+        <iframe id="previewIframe" class="w-full h-full border-none block" sandbox="allow-scripts allow-same-origin"></iframe>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Notification Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-slate-800 border border-slate-700 text-slate-200 px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 opacity-0 pointer-events-none transition-all duration-300 transform translate-y-2 z-50">
+    <i id="toastIcon" class="fa-solid fa-circle-check text-emerald-400 text-lg"></i>
+    <span id="toastMessage" class="text-xs font-medium">Notification message</span>
+  </div>
+
+  <!-- JavaScript App Logic -->
+  <script>
+    // Initial Sample HTML Content
+    const INITIAL_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Meu Projeto Web</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <style>
+    body { font-family: system-ui, sans-serif; padding: 2rem; background: #f8fafc; }
+    .card { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); }
+  </style>
+</head>
+<body>
+
+  <header class="mb-6">
+    <h1 class="text-3xl font-bold text-slate-800">Interactive Preview Playground</h1>
+    <p class="text-slate-500 mt-1">Click on any visual component below to locate its source code instantly!</p>
+  </header>
+
+  <main class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="card border border-slate-200 hover:border-blue-500 transition">
+      <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 font-bold mb-3">01</div>
+      <h2 class="text-xl font-semibold text-slate-800">Real-Time Sync</h2>
+      <p class="text-slate-600 text-sm mt-2">Every edit in the code panel reflects dynamically in this frame without manual refresh.</p>
+      <button class="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition">Action Button</button>
+    </div>
+
+    <div class="card border border-slate-200 hover:border-emerald-500 transition">
+      <div class="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600 font-bold mb-3">02</div>
+      <h2 class="text-xl font-semibold text-slate-800">Source Mapping</h2>
+      <p class="text-slate-600 text-sm mt-2">Hovering highlights elements. Clicking smoothly scrolls the editor to the exact line number.</p>
+      <a href="#" class="mt-4 inline-block text-emerald-600 text-sm font-semibold hover:underline">Learn more &rarr;</a>
+    </div>
+  </main>
+
+  <footer class="mt-8 pt-4 border-t border-slate-200 text-center text-xs text-slate-400">
+    Built for rapid HTML testing & seamless source element inspection.
+  </footer>
+
+</body>
+</html>`;
+
+    // DOM References & Variables
+    let editor;
+    let inspectMode = true;
+    let highlightedMark = null;
+    let activeGutterLine = null;
+
+    const previewIframe = document.getElementById('previewIframe');
+    const inspectToggleBtn = document.getElementById('inspectToggleBtn');
+    const openNewTabBtn = document.getElementById('openNewTabBtn');
+    const loadSampleBtn = document.getElementById('loadSampleBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const themeToggleBtn = document.getElementById('themeToggleBtn');
+    const refreshPreviewBtn = document.getElementById('refreshPreviewBtn');
+    const selectedTagInfo = document.getElementById('selectedTagInfo');
+    const lineCountEl = document.getElementById('lineCount');
+    const iframeResizeOverlay = document.getElementById('iframeResizeOverlay');
+
+    // Initialize CodeMirror Editor
+    window.addEventListener('DOMContentLoaded', () => {
+      editor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
+        mode: 'htmlmixed',
+        theme: 'dracula',
+        lineNumbers: true,
+        lineWrapping: true,
+        autoCloseTags: true,
+        autoCloseBrackets: true,
+        tabSize: 2
+      });
+
+      // Set initial value
+      editor.setValue(INITIAL_HTML);
+      updateLineCount();
+
+      // Listen for click on line numbers in the gutter
+      editor.on('gutterClick', (cm, lineIndex) => {
+        markAndInspectLine(lineIndex);
+      });
+
+      // Code-to-Preview inspection: Highlight element in preview on cursor movement / line click
+      editor.on('cursorActivity', () => {
+        if (!inspectMode) return;
+        const cursor = editor.getCursor();
+        markAndInspectLine(cursor.line, false);
+      });
+
+      // Real-time render on editor change
+      let debounceTimeout;
+      editor.on('change', () => {
+        updateLineCount();
+        clearTimeout(debounceTimeout);
+        debounceTimeout = setTimeout(() => {
+          updatePreviewCanvas();
+        }, 300);
+      });
+
+      // Render initial preview
+      updatePreviewCanvas();
+
+      // Setup event listeners
+      setupEventListeners();
+      setupFileImportExport();
+      setupSplitter();
+    });
+
+    // Update Line Count indicator
+    function updateLineCount() {
+      const count = editor.lineCount();
+      lineCountEl.textContent = `${count} ${count === 1 ? 'line' : 'lines'}`;
+    }
+
+    // Explicitly mark line & highlight mapped DOM element in canvas preview
+    function markAndInspectLine(lineIdx, showToastMsg = true) {
+      if (activeGutterLine !== null) {
+        editor.removeLineClass(activeGutterLine, 'background', 'cm-active-gutter-line');
+      }
+
+      activeGutterLine = lineIdx;
+      editor.addLineClass(lineIdx, 'background', 'cm-active-gutter-line');
+
+      // Target exact line inside preview iframe
+      if (previewIframe.contentWindow) {
+        previewIframe.contentWindow.postMessage({
+          type: 'HIGHLIGHT_ELEMENT_BY_LINE',
+          lineNumber: lineIdx + 1
+        }, '*');
+      }
+
+      const lineText = editor.getLine(lineIdx) || '';
+      const tagMatch = lineText.match(/<([a-zA-Z1-6]+)/);
+      const tag = tagMatch ? tagMatch[1] : 'node';
+
+      if (showToastMsg) {
+        showToast(`Selected line ${lineIdx + 1} (${tag})`, 'info');
+      }
+    }
+
+    // Inject Line Source Annotations into HTML string (adds data-cm-line to tags)
+    function injectLineNumbersIntoHTML(htmlSource) {
+      const lines = htmlSource.split('\n');
+      return lines.map((line, idx) => {
+        const lineNum = idx + 1;
+        // Inject data-cm-line attribute into opening tags
+        return line.replace(/<([a-zA-Z1-6]+)(?=\s|>|\/)/g, (match, tagName) => {
+          return `<${tagName} data-cm-line="${lineNum}"`;
+        });
+      }).join('\n');
+    }
+
+    // Render Preview Content inside Iframe with Inspector Scripts injected
+    function updatePreviewCanvas() {
+      const rawSourceCode = editor.getValue();
+      const annotatedSourceCode = injectLineNumbersIntoHTML(rawSourceCode);
+      const iframeDoc = previewIframe.contentDocument || previewIframe.contentWindow.document;
+
+      // Inject hover/click inspector scripts into iframe header/body dynamically
+      const inspectorScript = `
+        <style>
+          .cm-inspector-hover {
+            outline: 2px dashed #3b82f6 !important;
+            outline-offset: 2px !important;
+            cursor: pointer !important;
+            background-color: rgba(59, 130, 246, 0.08) !important;
+          }
+          .cm-inspector-selected {
+            outline: 3px solid #10b981 !important;
+            outline-offset: 3px !important;
+            background-color: rgba(16, 185, 129, 0.2) !important;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.4) !important;
+          }
+        </style>
+        <script>
+          (function() {
+            let inspectActive = ${inspectMode};
+            let currentSelected = null;
+
+            function clearSelection() {
+              if (currentSelected) {
+                currentSelected.classList.remove('cm-inspector-selected');
+                currentSelected = null;
+              }
+            }
+
+            function selectElement(elem) {
+              if (!elem || elem === document.body || elem === document.documentElement) return;
+              clearSelection();
+              currentSelected = elem;
+              currentSelected.classList.add('cm-inspector-selected');
+              currentSelected.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+            }
+
+            window.addEventListener('message', (e) => {
+              if (!e.data) return;
+              
+              if (e.data.type === 'SET_INSPECT_MODE') {
+                inspectActive = e.data.enabled;
+                if (!inspectActive) clearSelection();
+              }
+
+              // Highlight element matching line number
+              if (e.data.type === 'HIGHLIGHT_ELEMENT_BY_LINE') {
+                const targetLine = e.data.lineNumber;
+                let matchedElem = document.querySelector('[data-cm-line="' + targetLine + '"]');
+
+                // Search nearest line backwards if direct line has text node or child element
+                if (!matchedElem) {
+                  for (let i = targetLine - 1; i >= 1; i--) {
+                    matchedElem = document.querySelector('[data-cm-line="' + i + '"]');
+                    if (matchedElem) break;
+                  }
+                }
+
+                if (matchedElem) {
+                  selectElement(matchedElem);
+                }
+              }
+            });
+
+            document.addEventListener('mouseover', (e) => {
+              if (!inspectActive || e.target === document.body || e.target === document.documentElement) return;
+              e.stopPropagation();
+              e.target.classList.add('cm-inspector-hover');
+            }, true);
+
+            document.addEventListener('mouseout', (e) => {
+              if (e.target && e.target.classList) {
+                e.target.classList.remove('cm-inspector-hover');
+              }
+            }, true);
+
+            document.addEventListener('click', (e) => {
+              if (!inspectActive) return;
+              
+              e.preventDefault();
+              e.stopPropagation();
+
+              const target = e.target;
+              selectElement(target);
+
+              // Get explicit source line annotation
+              const lineAttr = target.getAttribute('data-cm-line');
+              
+              const elementData = {
+                type: 'ELEMENT_CLICKED',
+                tagName: target.tagName.toLowerCase(),
+                id: target.id || null,
+                lineAttr: lineAttr ? parseInt(lineAttr, 10) : null,
+                className: target.className && typeof target.className === 'string' 
+                  ? target.className.replace(/cm-inspector-(hover|selected)/g, '').trim() 
+                  : '',
+                textContent: target.children.length === 0 ? target.textContent.trim().substring(0, 40) : '',
+                outerHTMLSnippet: target.outerHTML.substring(0, 80).replace(/cm-inspector-(hover|selected)/g, '')
+              };
+
+              window.parent.postMessage(elementData, '*');
+            }, true);
+          })();
+        <\/script>
+      `;
+
+      // Construct final html body for iframe
+      let combinedHTML = annotatedSourceCode;
+      if (combinedHTML.includes('</head>')) {
+        combinedHTML = combinedHTML.replace('</head>', `${inspectorScript}</head>`);
+      } else {
+        combinedHTML = inspectorScript + combinedHTML;
+      }
+
+      iframeDoc.open();
+      iframeDoc.write(combinedHTML);
+      iframeDoc.close();
+    }
+
+    // Message Listener from Iframe Inspect Click
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'ELEMENT_CLICKED') {
+        locateAndHighlightCode(event.data);
+      }
+    });
+
+    // Locate source element inside CodeMirror code text
+    function locateAndHighlightCode(data) {
+      const code = editor.getValue();
+      const lines = code.split('\n');
+
+      let matchedLineIndex = -1;
+
+      // Strategy 1: Direct line annotation match from data-cm-line attribute
+      if (data.lineAttr && data.lineAttr <= lines.length) {
+        matchedLineIndex = data.lineAttr - 1;
+      }
+
+      // Strategy 2: ID match fallback
+      if (matchedLineIndex === -1 && data.id) {
+        const idQuery = `id="${data.id}"`;
+        const altIdQuery = `id='${data.id}'`;
+        matchedLineIndex = lines.findIndex(line => line.includes(idQuery) || line.includes(altIdQuery));
+      }
+
+      // Strategy 3: Text content match
+      if (matchedLineIndex === -1 && data.textContent && data.textContent.length > 2) {
+        matchedLineIndex = lines.findIndex(line => {
+          return line.toLowerCase().includes(data.textContent.toLowerCase().substring(0, 15));
+        });
+      }
+
+      // Strategy 4: Tag name fallback
+      if (matchedLineIndex === -1 && data.tagName) {
+        matchedLineIndex = lines.findIndex(line => line.toLowerCase().includes(`<${data.tagName}`));
+      }
+
+      if (matchedLineIndex !== -1) {
+        // Clear previous gutter mark
+        if (activeGutterLine !== null) {
+          editor.removeLineClass(activeGutterLine, 'background', 'cm-active-gutter-line');
+        }
+
+        activeGutterLine = matchedLineIndex;
+        editor.addLineClass(matchedLineIndex, 'background', 'cm-active-gutter-line');
+
+        // Scroll editor to line
+        editor.scrollIntoView({ line: matchedLineIndex, ch: 0 }, 150);
+        editor.setCursor({ line: matchedLineIndex, ch: 0 });
+
+        // Highlight animation
+        editor.addLineClass(matchedLineIndex, 'background', 'cm-highlight-line');
+        setTimeout(() => {
+          editor.removeLineClass(matchedLineIndex, 'background', 'cm-highlight-line');
+        }, 2000);
+
+        // Display info pill in preview header
+        selectedTagInfo.classList.remove('hidden');
+        selectedTagInfo.textContent = `<${data.tagName}${data.id ? '#' + data.id : ''}> [Line ${matchedLineIndex + 1}]`;
+        
+        showToast(`Located <${data.tagName}> on line ${matchedLineIndex + 1}`, 'info');
+      }
+    }
+
+    // Helper: Extract <title> from HTML source code or fallback to 'index'
+    function getDocumentTitleFilename() {
+      const code = editor.getValue();
+      const titleMatch = code.match(/<title[^>]*>(.*?)<\/title>/i);
+      
+      if (titleMatch && titleMatch[1].trim()) {
+        const cleanTitle = titleMatch[1]
+          .trim()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '') // remove accents
+          .replace(/[^a-z0-9]/g, '-')     // replace spaces/symbols with hyphen
+          .replace(/-+/g, '-')             // remove consecutive hyphens
+          .replace(/^-|-$/g, '');          // trim leading/trailing hyphens
+
+        if (cleanTitle) {
+          return `${cleanTitle}.html`;
+        }
+      }
+      return 'index.html';
+    }
+
+    // File Import & Export Handler Logic
+    function setupFileImportExport() {
+      const fileInput = document.getElementById('fileInput');
+      const importBtn = document.getElementById('importBtn');
+      const exportBtn = document.getElementById('exportBtn');
+      const dropZone = document.getElementById('dropZone');
+
+      // Import via button
+      importBtn.addEventListener('click', () => fileInput.click());
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        readFile(file);
+        fileInput.value = '';
+      });
+
+      // Export file with dynamic <title> filename fallback
+      exportBtn.addEventListener('click', () => {
+        const code = editor.getValue();
+        if (!code.trim()) {
+          showToast('Editor is empty!', 'warning');
+          return;
+        }
+
+        const fileName = getDocumentTitleFilename();
+        const blob = new Blob([code], { type: 'text/html;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast(`Exported as "${fileName}"`, 'success');
+      });
+
+      // Drag and Drop
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('ring-2', 'ring-blue-500');
+      });
+
+      dropZone.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('ring-2', 'ring-blue-500');
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('ring-2', 'ring-blue-500');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          readFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      function readFile(file) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          editor.setValue(event.target.result);
+          showToast(`File "${file.name}" imported successfully!`, 'success');
+        };
+        reader.readAsText(file);
+      }
+    }
+
+    // UI Event Handlers
+    function setupEventListeners() {
+      // Toggle Inspect Mode
+      inspectToggleBtn.addEventListener('click', () => {
+        inspectMode = !inspectMode;
+        if (inspectMode) {
+          inspectToggleBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white transition shadow";
+          inspectToggleBtn.innerHTML = `<i class="fa-solid fa-crosshairs"></i><span>Inspect Mode: ON</span>`;
+        } else {
+          inspectToggleBtn.className = "px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 bg-slate-700 hover:bg-slate-600 text-slate-300 transition";
+          inspectToggleBtn.innerHTML = `<i class="fa-solid fa-ban"></i><span>Inspect Mode: OFF</span>`;
+        }
+
+        // Post state to iframe
+        if (previewIframe.contentWindow) {
+          previewIframe.contentWindow.postMessage({
+            type: 'SET_INSPECT_MODE',
+            enabled: inspectMode
+          }, '*');
+        }
+      });
+
+      // Open Preview in New Tab Window
+      openNewTabBtn.addEventListener('click', () => {
+        const code = editor.getValue();
+        if (!code.trim()) {
+          showToast('Code is empty!', 'warning');
+          return;
+        }
+
+        const newWin = window.open('about:blank', '_blank');
+        if (newWin) {
+          newWin.document.open();
+          newWin.document.write(code);
+          newWin.document.close();
+          showToast('Preview opened in a new tab!', 'success');
+        } else {
+          showToast('Pop-up blocked! Allow pop-ups to open in a new tab.', 'warning');
+        }
+      });
+
+      // Load Sample Code
+      loadSampleBtn.addEventListener('click', () => {
+        editor.setValue(INITIAL_HTML);
+        showToast('Sample template loaded!', 'success');
+      });
+
+      // Clear Code
+      clearBtn.addEventListener('click', () => {
+        editor.setValue('');
+        showToast('Editor cleared', 'info');
+      });
+
+      // Copy Code
+      copyBtn.addEventListener('click', () => {
+        const textToCopy = editor.getValue();
+        if (!textToCopy) return;
+
+        const tempTextArea = document.createElement('textarea');
+        tempTextArea.value = textToCopy;
+        document.body.appendChild(tempTextArea);
+        tempTextArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextArea);
+
+        showToast('Code copied to clipboard!', 'success');
+      });
+
+      // Manual Preview Refresh
+      refreshPreviewBtn.addEventListener('click', () => {
+        updatePreviewCanvas();
+        showToast('Preview refreshed', 'info');
+      });
+
+      // Dark/Light Editor Theme Switch
+      let isDark = true;
+      themeToggleBtn.addEventListener('click', () => {
+        isDark = !isDark;
+        if (isDark) {
+          editor.setOption('theme', 'dracula');
+          themeToggleBtn.innerHTML = `<i class="fa-solid fa-sun text-sm"></i>`;
+          themeToggleBtn.className = "p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-amber-300 transition";
+          document.documentElement.classList.add('dark');
+        } else {
+          editor.setOption('theme', 'neo');
+          themeToggleBtn.innerHTML = `<i class="fa-solid fa-moon text-sm"></i>`;
+          themeToggleBtn.className = "p-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-indigo-300 transition";
+          document.documentElement.classList.remove('dark');
+        }
+      });
+    }
+
+    // Draggable Splitter Implementation with Overlay to avoid iframe event capture loss
+    function setupSplitter() {
+      const gutter = document.getElementById('gutter');
+      const leftPanel = document.getElementById('editorPanel');
+      const rightPanel = document.getElementById('previewPanel');
+      const container = document.getElementById('mainContainer');
+
+      let isDragging = false;
+
+      gutter.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        document.body.style.cursor = 'col-resize';
+        // Enable invisible overlay over iframe so mousemove/mouseup events are not swallowed
+        iframeResizeOverlay.classList.remove('hidden');
+      });
+
+      document.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+
+        const containerRect = container.getBoundingClientRect();
+        const pointerX = e.clientX - containerRect.left;
+        const containerWidth = containerRect.width;
+
+        let percentage = (pointerX / containerWidth) * 100;
+        if (percentage < 15) percentage = 15;
+        if (percentage > 85) percentage = 85;
+
+        leftPanel.style.width = `${percentage}%`;
+        rightPanel.style.width = `${100 - percentage}%`;
+        
+        // Refresh editor layout smoothly during drag
+        editor.refresh();
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (isDragging) {
+          isDragging = false;
+          document.body.style.cursor = 'default';
+          iframeResizeOverlay.classList.add('hidden');
+          editor.refresh();
+        }
+      });
+    }
+
+    // Toast Notification helper
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      const toastMessage = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+
+      toastMessage.textContent = message;
+
+      if (type === 'success') {
+        toastIcon.className = 'fa-solid fa-circle-check text-emerald-400 text-lg';
+      } else if (type === 'warning') {
+        toastIcon.className = 'fa-solid fa-triangle-exclamation text-amber-400 text-lg';
+      } else {
+        toastIcon.className = 'fa-solid fa-circle-info text-blue-400 text-lg';
+      }
+
+      toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+      }, 2500);
+    }
+  </script>
+</body>
+</html>
