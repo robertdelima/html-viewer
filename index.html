@@ -1071,14 +1071,6 @@
                 window.parent.postMessage({ type: 'SHORTCUT_REDO' }, '*');
                 return;
               }
-              if ((e.key === 'Delete' || e.key === 'Backspace') && activeDeletableEl) {
-                const isTypingText = activeEditableEl && document.activeElement === activeEditableEl && activeDeletableEl !== activeEditableEl;
-                const isEmptyEditable = activeEditableEl && activeEditableEl.textContent.trim() === '';
-                if (!isTypingText || isEmptyEditable) {
-                  e.preventDefault();
-                  deleteSelectedElement();
-                }
-              }
             });
 
             document.addEventListener('selectionchange', () => {
