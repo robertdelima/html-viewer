@@ -171,7 +171,7 @@
       </div>
       <div>
         <h1 class="font-bold text-base md:text-lg tracking-wide leading-tight text-white">Live Inspector & Editor</h1>
-        <p class="text-xs text-slate-400">Inspecione, edite textos/imagens/tabelas ao vivo e anexe arquivos externos</p>
+        <p class="text-xs text-slate-400">Inspecione, edite textos/imagens ao vivo com sincronização bidirecional instantânea</p>
       </div>
     </div>
 
@@ -255,7 +255,7 @@
     <!-- Left Panel: Code Editor -->
     <section id="editorPanel" class="w-full md:w-1/2 h-1/2 md:h-full flex flex-col border-b md:border-b-0 md:border-r border-slate-700 relative">
       <div class="bg-slate-800/80 px-4 py-1.5 border-b border-slate-700 flex justify-between items-center text-xs font-medium text-slate-400">
-        <span class="flex items-center gap-2"><i class="fa-solid fa-code text-blue-400"></i> HTML / CSS / JS Editor <span class="text-[10px] text-slate-500">(Clique na linha para destacar elemento)</span></span>
+        <span class="flex items-center gap-2"><i class="fa-solid fa-code text-blue-400"></i> HTML / CSS / JS Editor <span class="text-[10px] text-slate-500">(Sincronização em tempo real sem rolar ao topo)</span></span>
         <span id="lineCount" class="text-slate-500">0 lines</span>
       </div>
       
@@ -282,7 +282,7 @@
         <div class="flex items-center gap-2">
           <span id="selectedTagInfo" class="hidden text-xs bg-blue-900/60 text-blue-300 px-2 py-0.5 rounded font-mono border border-blue-700/50"></span>
           
-          <button id="editModeBtn" title="Ativar edição visual de textos, exclusão de elementos e redimensionamento de imagens" class="px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition">
+          <button id="editModeBtn" title="Ativar edição visual de textos e redimensionamento de imagens" class="px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition">
             <i class="fa-solid fa-pen-to-square text-amber-400"></i>
             <span>Edit Mode: OFF</span>
           </button>
@@ -359,11 +359,6 @@
         <button type="button" id="cmTbInsertImg" title="Inserir tag <img> com nome da imagem" class="!bg-amber-500/20 !border-amber-500/60 !text-amber-300 hover:!bg-amber-500/30 font-semibold">
           <i class="fa-solid fa-image"></i>
           <span>Inserir Imagem</span>
-        </button>
-
-        <button type="button" id="cmTbDeleteEl" title="Excluir elemento selecionado (ex: imagem, tabela, bloco)" disabled class="!bg-rose-500/20 !border-rose-500/60 !text-rose-300 hover:!bg-rose-500/30 font-semibold">
-          <i class="fa-solid fa-trash"></i>
-          <span>Excluir Elemento</span>
         </button>
       </div>
       
@@ -443,14 +438,14 @@
 
   <header class="mb-6">
     <h1 class="text-3xl font-bold text-slate-800">Interactive Preview Playground</h1>
-    <p class="text-slate-500 mt-1">Ative o "Edit Mode" para formatar textos, excluir imagens/tabelas ou usar Desfazer/Refazer.</p>
+    <p class="text-slate-500 mt-1">Edite no código ou ative o "Edit Mode" para editar textos e redimensionar imagens mantendo a rolagem na mesma posição.</p>
   </header>
 
   <main class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div class="card border border-slate-200 hover:border-blue-500 transition">
       <div class="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600 font-bold mb-3">01</div>
-      <h2 class="text-xl font-semibold text-slate-800">Tabela Editável & Excluível</h2>
-      <p class="text-slate-600 text-sm mt-2">Clique na tabela abaixo no Edit Mode e use "Excluir Elemento" ou edite as células:</p>
+      <h2 class="text-xl font-semibold text-slate-800">Tabela Editável</h2>
+      <p class="text-slate-600 text-sm mt-2">Clique nas células abaixo no Edit Mode para alterar os valores em tempo real:</p>
       <table>
         <thead>
           <tr><th>Item</th><th>Status</th></tr>
@@ -465,7 +460,7 @@
     <div class="card border border-slate-200 hover:border-emerald-500 transition">
       <div class="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center text-emerald-600 font-bold mb-3">02</div>
       <h2 class="text-xl font-semibold text-slate-800">Imagem Redimensionável</h2>
-      <p class="text-slate-600 text-sm mt-2 mb-3">Clique na imagem para redimensionar ou excluir com "Excluir Elemento":</p>
+      <p class="text-slate-600 text-sm mt-2 mb-3">Clique na imagem no Edit Mode e arraste o canto inferior direito:</p>
       <img src="https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=400&q=80" alt="Código na tela" width="240" height="140" class="rounded-lg object-cover border border-slate-200">
     </div>
   </main>
@@ -484,9 +479,11 @@
     let isApplyingHistorySnapshot = false;
     let activeGutterLine = null;
     let lastEditedLineNumber = null;
-    let hasDeletableSelection = false;
     let debounceTimeout = null;
     let snapshotTimeout = null;
+
+    // Preservação da posição de rolagem do Preview entre atualizações
+    let savedPreviewScroll = { x: 0, y: 0 };
 
     const HISTORY_STORAGE_KEY = 'lmdx_live_inspector_history_v1';
     const MAX_HISTORY_STATES = 60;
@@ -501,7 +498,6 @@
     const previewFixedTextBar = document.getElementById('previewFixedTextBar');
     const cmTbUndo = document.getElementById('cmTbUndo');
     const cmTbRedo = document.getElementById('cmTbRedo');
-    const cmTbDeleteEl = document.getElementById('cmTbDeleteEl');
     const assetsToggleBtn = document.getElementById('assetsToggleBtn');
     const assetsPanel = document.getElementById('assetsPanel');
     const closeAssetsBtn = document.getElementById('closeAssetsBtn');
@@ -526,6 +522,32 @@
     const imgTagPreviewCode = document.getElementById('imgTagPreviewCode');
     const pickLocalImgForNameBtn = document.getElementById('pickLocalImgForNameBtn');
     const modalImgFilePicker = document.getElementById('modalImgFilePicker');
+
+    function capturePreviewScrollPosition() {
+      try {
+        const win = previewIframe.contentWindow;
+        const doc = previewIframe.contentDocument || (win && win.document);
+        if (win && doc) {
+          const x = win.scrollX ?? win.pageXOffset ?? doc.documentElement?.scrollLeft ?? doc.body?.scrollLeft ?? savedPreviewScroll.x;
+          const y = win.scrollY ?? win.pageYOffset ?? doc.documentElement?.scrollTop ?? doc.body?.scrollTop ?? savedPreviewScroll.y;
+          savedPreviewScroll = { x, y };
+        }
+      } catch (_) {}
+    }
+
+    function restorePreviewScrollPosition() {
+      try {
+        const win = previewIframe.contentWindow;
+        if (win) {
+          win.scrollTo(savedPreviewScroll.x, savedPreviewScroll.y);
+          requestAnimationFrame(() => {
+            try {
+              win.scrollTo(savedPreviewScroll.x, savedPreviewScroll.y);
+            } catch (_) {}
+          });
+        }
+      } catch (_) {}
+    }
 
     function postModeStateToIframe() {
       if (!previewIframe.contentWindow) return;
@@ -557,6 +579,7 @@
       updateLineCount();
 
       previewIframe.addEventListener('load', () => {
+        restorePreviewScrollPosition();
         postModeStateToIframe();
       });
 
@@ -574,7 +597,7 @@
         updateLineCount();
         if (isApplyingHistorySnapshot) {
           clearTimeout(debounceTimeout);
-          updatePreviewCanvas();
+          updatePreviewCanvas(true);
           return;
         }
 
@@ -587,11 +610,11 @@
 
         clearTimeout(debounceTimeout);
         debounceTimeout = setTimeout(() => {
-          updatePreviewCanvas();
-        }, 300);
+          updatePreviewCanvas(true);
+        }, 180);
       });
 
-      updatePreviewCanvas();
+      updatePreviewCanvas(false);
 
       setupEventListeners();
       setupFixedTextToolbar();
@@ -646,25 +669,21 @@
       cmTbRedo.disabled = !(historyIndex >= 0 && historyIndex < historyStack.length - 1);
     }
 
-    function updateDeleteButtonUI(canDelete) {
-      hasDeletableSelection = Boolean(canDelete);
-      cmTbDeleteEl.disabled = !hasDeletableSelection;
-    }
-
     function undoAction() {
       if (historyIndex <= 0) return;
       historyIndex -= 1;
       const targetCode = historyStack[historyIndex];
+      const editorScroll = editor.getScrollInfo();
       clearTimeout(debounceTimeout);
       isApplyingHistorySnapshot = true;
       try {
         editor.setValue(targetCode);
+        editor.scrollTo(editorScroll.left, editorScroll.top);
       } finally {
         isApplyingHistorySnapshot = false;
       }
       saveHistoryToLocalStorage();
       updateHistoryButtonsUI();
-      updateDeleteButtonUI(false);
       showToast('Ação desfeita (salvo no navegador)', 'info');
     }
 
@@ -672,16 +691,17 @@
       if (historyIndex >= historyStack.length - 1) return;
       historyIndex += 1;
       const targetCode = historyStack[historyIndex];
+      const editorScroll = editor.getScrollInfo();
       clearTimeout(debounceTimeout);
       isApplyingHistorySnapshot = true;
       try {
         editor.setValue(targetCode);
+        editor.scrollTo(editorScroll.left, editorScroll.top);
       } finally {
         isApplyingHistorySnapshot = false;
       }
       saveHistoryToLocalStorage();
       updateHistoryButtonsUI();
-      updateDeleteButtonUI(false);
       showToast('Ação refeita (salvo no navegador)', 'info');
     }
 
@@ -760,10 +780,19 @@
       return processed;
     }
 
-    function updatePreviewCanvas() {
+    function updatePreviewCanvas(preserveScroll = true) {
+      if (preserveScroll) {
+        capturePreviewScrollPosition();
+      } else {
+        savedPreviewScroll = { x: 0, y: 0 };
+      }
+
       const rawSourceCode = editor.getValue();
       const annotatedSourceCode = injectLineNumbersIntoHTML(rawSourceCode);
       const resolvedSourceCode = resolveExternalAssetsInHTML(annotatedSourceCode);
+
+      const scrollX = Math.round(savedPreviewScroll.x || 0);
+      const scrollY = Math.round(savedPreviewScroll.y || 0);
 
       const inspectorAndEditorScript = `
         <style id="cm-injected-styles">
@@ -782,11 +811,6 @@
           body.cm-edit-mode-active [data-cm-line]:not(html):not(body):not(head):not(script):not(style):not(img):hover {
             outline: 1px dashed #f59e0b !important;
             outline-offset: 2px !important;
-          }
-          body.cm-edit-mode-active .cm-edit-selected-block {
-            outline: 2px solid #f43f5e !important;
-            outline-offset: 2px !important;
-            background-color: rgba(244, 63, 94, 0.06) !important;
           }
           body.cm-edit-mode-active [contenteditable="true"]:focus {
             outline: 2px solid #f59e0b !important;
@@ -850,15 +874,42 @@
         </style>
         <script id="cm-injected-script">
           (function() {
+            const INITIAL_SCROLL_X = ${scrollX};
+            const INITIAL_SCROLL_Y = ${scrollY};
             let inspectActive = ${inspectMode};
             let editActive = ${editMode};
             let currentSelected = null;
             let activeEditableEl = null;
-            let activeDeletableEl = null;
             let savedSelectionRange = null;
             let selectedImg = null;
             let resizerBox = null;
             let isResizingImg = false;
+
+            function restoreInitialScroll() {
+              if (INITIAL_SCROLL_X || INITIAL_SCROLL_Y) {
+                window.scrollTo(INITIAL_SCROLL_X, INITIAL_SCROLL_Y);
+              }
+            }
+
+            if (document.readyState === 'loading') {
+              document.addEventListener('DOMContentLoaded', restoreInitialScroll);
+            } else {
+              restoreInitialScroll();
+            }
+            window.addEventListener('load', restoreInitialScroll);
+
+            let scrollNotifyTimer = null;
+            window.addEventListener('scroll', () => {
+              updateResizerPosition();
+              clearTimeout(scrollNotifyTimer);
+              scrollNotifyTimer = setTimeout(() => {
+                window.parent.postMessage({
+                  type: 'PREVIEW_SCROLLED',
+                  x: window.scrollX || window.pageXOffset || 0,
+                  y: window.scrollY || window.pageYOffset || 0
+                }, '*');
+              }, 50);
+            }, { passive: true, capture: true });
 
             function saveSelection() {
               const sel = window.getSelection();
@@ -874,20 +925,6 @@
               sel.addRange(savedSelectionRange);
             }
 
-            function setDeletableTarget(el) {
-              if (activeDeletableEl && activeDeletableEl !== el) {
-                activeDeletableEl.classList.remove('cm-edit-selected-block');
-              }
-              activeDeletableEl = el || null;
-              if (activeDeletableEl && activeDeletableEl !== selectedImg) {
-                activeDeletableEl.classList.add('cm-edit-selected-block');
-              }
-              window.parent.postMessage({
-                type: 'DELETABLE_STATE',
-                canDelete: Boolean(activeDeletableEl)
-              }, '*');
-            }
-
             function emitTextSync() {
               if (!activeEditableEl) return;
               const lineAttr = activeEditableEl.getAttribute('data-cm-line');
@@ -895,12 +932,10 @@
               clone.removeAttribute('contenteditable');
               clone.removeAttribute('data-cm-line');
               clone.removeAttribute('data-cm-bound-input');
-              clone.classList.remove('cm-edit-selected-block');
               clone.querySelectorAll('[data-cm-line]').forEach((el) => {
                 el.removeAttribute('data-cm-line');
                 el.removeAttribute('contenteditable');
                 el.removeAttribute('data-cm-bound-input');
-                el.classList.remove('cm-edit-selected-block');
               });
 
               window.parent.postMessage({
@@ -908,46 +943,6 @@
                 lineNumber: lineAttr ? parseInt(lineAttr, 10) : null,
                 newInnerHTML: clone.innerHTML
               }, '*');
-            }
-
-            function emitFullBodySync() {
-              const cloneBody = document.body.cloneNode(true);
-              cloneBody.classList.remove('cm-edit-mode-active');
-              const resizer = cloneBody.querySelector('#cm-img-resizer-box');
-              if (resizer) resizer.remove();
-              cloneBody.querySelectorAll('[data-cm-line]').forEach((el) => {
-                el.removeAttribute('data-cm-line');
-                el.removeAttribute('contenteditable');
-                el.removeAttribute('data-cm-bound-input');
-                el.classList.remove('cm-edit-selected-block', 'cm-inspector-hover', 'cm-inspector-selected');
-              });
-              window.parent.postMessage({
-                type: 'BODY_DOM_UPDATED',
-                newBodyHTML: cloneBody.innerHTML
-              }, '*');
-            }
-
-            function deleteSelectedElement() {
-              if (!activeDeletableEl || activeDeletableEl === document.body || activeDeletableEl === document.documentElement) return;
-              const target = activeDeletableEl;
-              const tagName = target.tagName.toLowerCase();
-              const lineAttr = target.getAttribute('data-cm-line');
-
-              if (target === selectedImg) {
-                removeImageResizer();
-              }
-              if (target === activeEditableEl) {
-                activeEditableEl = null;
-              }
-              target.remove();
-              setDeletableTarget(null);
-
-              window.parent.postMessage({
-                type: 'ELEMENT_DELETED',
-                tagName,
-                lineNumber: lineAttr ? parseInt(lineAttr, 10) : null
-              }, '*');
-              emitFullBodySync();
             }
 
             function clearSelection() {
@@ -990,7 +985,6 @@
             function attachImageResizer(img) {
               removeImageResizer();
               selectedImg = img;
-              setDeletableTarget(img);
 
               resizerBox = document.createElement('div');
               resizerBox.id = 'cm-img-resizer-box';
@@ -1053,7 +1047,6 @@
             }
 
             window.addEventListener('resize', updateResizerPosition);
-            window.addEventListener('scroll', updateResizerPosition, true);
 
             window.addEventListener('keydown', (e) => {
               if (!editActive) return;
@@ -1096,7 +1089,6 @@
               } else {
                 if (document.body) document.body.classList.remove('cm-edit-mode-active');
                 removeImageResizer();
-                setDeletableTarget(null);
                 document.querySelectorAll('[contenteditable="true"]').forEach(el => {
                   el.removeAttribute('contenteditable');
                 });
@@ -1104,8 +1096,6 @@
               }
             }
 
-            // O script roda no <head>, quando document.body ainda não existe.
-            // Aplica o estado inicial somente após o DOM estar pronto.
             if (document.readyState === 'loading') {
               document.addEventListener('DOMContentLoaded', () => applyEditModeState(editActive));
             } else {
@@ -1125,10 +1115,6 @@
 
               if (e.data.type === 'SET_EDIT_MODE') {
                 applyEditModeState(Boolean(e.data.enabled));
-              }
-
-              if (e.data.type === 'DELETE_SELECTED_ELEMENT') {
-                if (editActive) deleteSelectedElement();
               }
 
               if (e.data.type === 'EXEC_FORMAT_CMD') {
@@ -1205,7 +1191,6 @@
                 const target = e.target;
                 if (!target || target === document.body || target === document.documentElement) {
                   removeImageResizer();
-                  setDeletableTarget(null);
                   return;
                 }
 
@@ -1232,10 +1217,6 @@
                 }
 
                 removeImageResizer();
-
-                const tableEl = target.closest('table, tr, td, th');
-                const deletableCandidate = tableEl || (target.hasAttribute('data-cm-line') ? target : target.closest('[data-cm-line]'));
-                setDeletableTarget(deletableCandidate);
 
                 const editableTarget = target.hasAttribute('data-cm-line') ? target : target.closest('[data-cm-line]');
                 if (editableTarget && !['HTML', 'BODY', 'IMG', 'TABLE', 'THEAD', 'TBODY', 'TR', 'INPUT', 'TEXTAREA', 'SELECT'].includes(editableTarget.tagName)) {
@@ -1308,11 +1289,6 @@
       cmTbUndo.addEventListener('click', undoAction);
       cmTbRedo.addEventListener('click', redoAction);
 
-      cmTbDeleteEl.addEventListener('click', () => {
-        if (!hasDeletableSelection) return;
-        previewIframe.contentWindow?.postMessage({ type: 'DELETE_SELECTED_ELEMENT' }, '*');
-      });
-
       previewFixedTextBar.querySelectorAll('button[data-cmd]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const cmd = btn.getAttribute('data-cmd');
@@ -1378,7 +1354,7 @@
           e.preventDefault();
           confirmInsertImgBtn.click();
         } else if (e.key === 'Escape') {
-          closeInsertImgModal();
+          closeInsertImageModal();
         }
       });
 
@@ -1398,12 +1374,13 @@
         const generatedTag = buildImgTagFromName(imgNameInput.value);
         closeInsertImageModal();
         insertImgTagDirectlyInEditor(generatedTag, lastEditedLineNumber);
-        updatePreviewCanvas();
+        updatePreviewCanvas(true);
       });
     }
 
     function insertImgTagDirectlyInEditor(imgTag, preferredLine = null) {
       clearTimeout(debounceTimeout);
+      const editorScroll = editor.getScrollInfo();
       isSyncingFromPreview = true;
       try {
         const totalLines = editor.lineCount();
@@ -1413,7 +1390,6 @@
           const indentMatch = lineTxt.match(/^(\s*)/);
           const indent = indentMatch ? indentMatch[1] : '  ';
           editor.replaceRange(`\n${indent}${imgTag}`, { line: idx, ch: lineTxt.length });
-          editor.scrollIntoView({ line: idx + 1, ch: 0 }, 120);
           editor.setCursor({ line: idx + 1, ch: 0 });
         } else {
           const code = editor.getValue();
@@ -1426,6 +1402,7 @@
             editor.replaceRange(`\n${imgTag}`, { line: lastLine, ch: lastTxt.length });
           }
         }
+        editor.scrollTo(editorScroll.left, editorScroll.top);
         recordHistorySnapshot(editor.getValue());
         showToast('Linha da imagem inserida no código!', 'success');
       } finally {
@@ -1442,13 +1419,8 @@
         syncTextEditToEditor(event.data.lineNumber, event.data.newInnerHTML);
       } else if (event.data.type === 'IMAGE_RESIZED') {
         syncImageResizeToEditor(event.data.lineNumber, event.data.width, event.data.height);
-      } else if (event.data.type === 'BODY_DOM_UPDATED') {
-        syncBodyDOMToEditor(event.data.newBodyHTML);
-      } else if (event.data.type === 'ELEMENT_DELETED') {
-        updateDeleteButtonUI(false);
-        showToast(`Elemento <${event.data.tagName || 'node'}> excluído!`, 'info');
-      } else if (event.data.type === 'DELETABLE_STATE') {
-        updateDeleteButtonUI(event.data.canDelete);
+      } else if (event.data.type === 'PREVIEW_SCROLLED') {
+        savedPreviewScroll = { x: event.data.x || 0, y: event.data.y || 0 };
       } else if (event.data.type === 'SHORTCUT_UNDO') {
         undoAction();
       } else if (event.data.type === 'SHORTCUT_REDO') {
@@ -1464,29 +1436,10 @@
       }
     });
 
-    function syncBodyDOMToEditor(newBodyHTML) {
-      const currentCode = editor.getValue();
-      const bodyMatch = currentCode.match(/(<body\b[^>]*>)([\s\S]*?)(<\/body>)/i);
-      if (!bodyMatch) return;
-
-      const updatedCode = currentCode.replace(
-        /(<body\b[^>]*>)([\s\S]*?)(<\/body>)/i,
-        `${bodyMatch[1]}\n${newBodyHTML}\n${bodyMatch[3]}`
-      );
-
-      clearTimeout(debounceTimeout);
-      isSyncingFromPreview = true;
-      try {
-        editor.setValue(updatedCode);
-        recordHistorySnapshot(updatedCode);
-      } finally {
-        isSyncingFromPreview = false;
-      }
-    }
-
     function syncTextEditToEditor(lineNumber, newInnerHTML) {
       if (!lineNumber || lineNumber < 1 || lineNumber > editor.lineCount()) return;
 
+      const editorScroll = editor.getScrollInfo();
       const lineIdx = lineNumber - 1;
       const currentLine = editor.getLine(lineIdx);
       const singleLineRegex = /^(\s*<([a-zA-Z1-6]+)\b[^>]*>)([\s\S]*?)(<\/\2>\s*)$/;
@@ -1521,6 +1474,7 @@
             }
           }
         }
+        editor.scrollTo(editorScroll.left, editorScroll.top);
         recordHistorySnapshot(editor.getValue());
       } finally {
         isSyncingFromPreview = false;
@@ -1530,6 +1484,7 @@
     function syncImageResizeToEditor(lineNumber, width, height) {
       if (!lineNumber || lineNumber < 1 || lineNumber > editor.lineCount()) return;
 
+      const editorScroll = editor.getScrollInfo();
       const lineIdx = lineNumber - 1;
       const lineText = editor.getLine(lineIdx);
       const imgRegex = /<img\b[^>]*>/i;
@@ -1565,6 +1520,7 @@
       isSyncingFromPreview = true;
       try {
         editor.replaceRange(newLineText, { line: lineIdx, ch: 0 }, { line: lineIdx, ch: lineText.length });
+        editor.scrollTo(editorScroll.left, editorScroll.top);
         recordHistorySnapshot(editor.getValue());
         showToast(`Imagem redimensionada para ${width}×${height}px`, 'info');
       } finally {
@@ -1654,7 +1610,7 @@
               blobUrl
             });
             renderAssetsUI();
-            updatePreviewCanvas();
+            updatePreviewCanvas(true);
             showToast(`Arquivo "${file.name}" anexado ao preview!`, 'success');
           };
           reader.readAsText(file);
@@ -1667,7 +1623,7 @@
             blobUrl
           });
           renderAssetsUI();
-          updatePreviewCanvas();
+          updatePreviewCanvas(true);
           showToast(`Mídia "${file.name}" anexada ao preview!`, 'success');
         }
       });
@@ -1714,7 +1670,7 @@
           URL.revokeObjectURL(asset.blobUrl);
           externalAssets.delete(name);
           renderAssetsUI();
-          updatePreviewCanvas();
+          updatePreviewCanvas(true);
           showToast(`Arquivo "${name}" removido.`, 'info');
         });
 
@@ -1735,6 +1691,7 @@
         snippet = fileName;
       }
 
+      const editorScroll = editor.getScrollInfo();
       const code = editor.getValue();
       if (ext === 'css' && code.includes('</head>')) {
         editor.setValue(code.replace('</head>', `  ${snippet}\n</head>`));
@@ -1744,6 +1701,7 @@
         const cursor = editor.getCursor();
         editor.replaceRange(snippet, cursor);
       }
+      editor.scrollTo(editorScroll.left, editorScroll.top);
       recordHistorySnapshot(editor.getValue());
       showToast(`Referência para "${fileName}" inserida no código!`, 'success');
     }
@@ -1833,6 +1791,7 @@
       function readHtmlFile(file) {
         const reader = new FileReader();
         reader.onload = (event) => {
+          savedPreviewScroll = { x: 0, y: 0 };
           editor.setValue(event.target.result);
           recordHistorySnapshot(event.target.result);
           showToast(`Arquivo "${file.name}" importado!`, 'success');
@@ -1868,14 +1827,12 @@
           editModeBtn.innerHTML = `<i class="fa-solid fa-pen-to-square"></i><span>Edit Mode: ON</span>`;
           previewFixedTextBar.classList.add('visible');
           updateHistoryButtonsUI();
-          updateDeleteButtonUI(false);
-          showToast('Edit Mode ativado! Edite textos, exclua elementos ou use Desfazer/Refazer.', 'success');
+          showToast('Edit Mode ativado! Edite textos e redimensione imagens ao vivo.', 'success');
         } else {
           editModeBtn.className = "px-2.5 py-1 rounded-md text-xs font-semibold flex items-center gap-1.5 bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600 transition";
           editModeBtn.innerHTML = `<i class="fa-solid fa-pen-to-square text-amber-400"></i><span>Edit Mode: OFF</span>`;
           previewFixedTextBar.classList.remove('visible');
           lastEditedLineNumber = null;
-          updateDeleteButtonUI(false);
 
           inspectMode = true;
           renderInspectBtn();
@@ -1891,7 +1848,6 @@
           editModeBtn.innerHTML = `<i class="fa-solid fa-pen-to-square text-amber-400"></i><span>Edit Mode: OFF</span>`;
           previewFixedTextBar.classList.remove('visible');
           lastEditedLineNumber = null;
-          updateDeleteButtonUI(false);
         }
         setInspectUI(nextState);
       });
@@ -1920,19 +1876,21 @@
       });
 
       loadSampleBtn.addEventListener('click', () => {
+        savedPreviewScroll = { x: 0, y: 0 };
         editor.setValue(INITIAL_HTML);
         recordHistorySnapshot(INITIAL_HTML);
         showToast('Template de exemplo carregado!', 'success');
       });
 
       clearBtn.addEventListener('click', () => {
+        savedPreviewScroll = { x: 0, y: 0 };
         editor.setValue('');
         recordHistorySnapshot('');
         showToast('Editor limpo', 'info');
       });
 
       refreshPreviewBtn.addEventListener('click', () => {
-        updatePreviewCanvas();
+        updatePreviewCanvas(true);
         showToast('Preview atualizado', 'info');
       });
 
